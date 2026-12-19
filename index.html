@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PATEL'S PRINTING – Smart Scan & Print</title>
+<meta name="claude:search" content="Print shop ordering app. Customers upload documents via QR code, choose black and white or colour, and the order appears on the admin dashboard.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--navy:#0b1f3a;--yellow:#ffc60a;--cyan:#22d3ee;--bg:#f4f7fb;--card:#fff;--muted:#5b6b82;--line:#e3e9f2;--red:#dc2626;--green:#16a34a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--navy);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--navy);color:#fff;padding:16px 20px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:20px}header h1 span{color:var(--yellow)}
+header p{margin:2px 0 0;color:var(--cyan);font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:20px}
+.card{background:var(--card);border-radius:18px;padding:20px;box-shadow:0 6px 22px rgba(11,31,58,.07);margin-bottom:18px}
+h2{margin:0 0 14px;font-size:20px}
+.grid2{display:grid;gap:18px;grid-template-columns:1fr}
+@media(min-width:800px){.grid2{grid-template-columns:1.2fr 1fr}}
+.drop{border:2px dashed var(--cyan);border-radius:16px;padding:30px 16px;text-align:center;background:#f0fbff;cursor:pointer}
+.drop b{display:block;font-size:17px;margin-bottom:6px}.drop small{color:var(--muted)}
+.btn{background:var(--yellow);color:var(--navy);border:0;border-radius:12px;padding:11px 18px;font-weight:700;cursor:pointer;font-size:15px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.navy{background:var(--navy);color:#fff}.btn.danger{background:var(--red);color:#fff}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:8px}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--navy));transition:width .2s}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{background:var(--bg);border-radius:999px;padding:5px 11px;font-size:13px}
+.preview{margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.preview iframe,.preview img{width:100%;height:260px;border:0;object-fit:contain;display:block}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=number],input[type=email],input[type=password],input[type=date],select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px}
+.radios{display:flex;gap:10px;flex-wrap:wrap}
+.radios label{margin:0;flex:1;min-width:140px;border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer}
+.radios label:has(input:checked){border-color:var(--navy);background:#eef4ff}
+.total{background:var(--navy);color:#fff;border-radius:16px;padding:18px;margin-top:18px;text-align:center}
+.total .amt{font-size:34px;font-weight:800;color:var(--yellow)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:18px}
+@media(min-width:800px){.stats{grid-template-columns:repeat(5,1fr)}}
+.stat{background:var(--card);border-radius:16px;padding:16px;border-top:4px solid var(--cyan)}
+.stat b{display:block;font-size:24px}.stat span{font-size:13px;color:var(--muted)}
+.filters{display:grid;gap:10px;margin-bottom:14px}
+@media(min-width:800px){.filters{grid-template-columns:2fr 1fr 1fr}}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+th,td{padding:10px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:var(--navy);color:#fff}
+tr.new td{background:#fef9c3}
+.badge{padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.b-bw{background:#e5e7eb}.b-col{background:#fde68a}
+.hide{display:none!important}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;z-index:20;max-width:90%;text-align:center}
+.ok{border-left:6px solid var(--green)}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.empty{text-align:center;padding:40px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>PATEL'S <span>PRINTING</span></h1>
+  <p>Scan. Upload. Select. Print.</p>
+</header>
+
+<main>
+<!-- ================= CUSTOMER (#shop) ================= -->
+<section id="customer">
+  <div class="grid2">
+    <div class="card">
+      <h2>Upload your document</h2>
+      <div id="drop" class="drop">
+        <b>Tap to choose a file</b>
+        <small>PDF, JPG, PNG, DOC, DOCX · max 20 MB</small>
+        <input id="fileIn" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" hidden>
+      </div>
+      <div id="progWrap" class="hide"><div class="bar"><i id="bar"></i></div><small class="note" id="progText">Reading file…</small></div>
+      <div id="fileBox" class="hide">
+        <div class="chips">
+          <span class="chip" id="fName"></span><span class="chip" id="fSize"></span><span class="chip" id="fExt"></span>
+        </div>
+        <div id="preview" class="preview"></div>
+        <button class="btn sm" id="removeBtn" style="margin-top:10px;background:#fff;border:1px solid var(--line)">Remove / replace file</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Print settings</h2>
+      <label for="cname">Your name (optional)</label>
+      <input id="cname" type="text" maxlength="60" placeholder="e.g. Rahul">
+      <label>Printing type</label>
+      <div class="radios">
+        <label><input type="radio" name="ptype" value="bw" checked> Black &amp; White · ₹3/page</label>
+        <label><input type="radio" name="ptype" value="colour"> Colour · ₹5/page</label>
+      </div>
+      <div class="filters" style="grid-template-columns:1fr 1fr;margin-top:6px">
+        <div><label for="copies">Copies</label><input id="copies" type="number" min="1" max="999" value="1"></div>
+        <div><label for="pages">Pages</label><input id="pages" type="number" min="1" max="9999" value="1"></div>
+      </div>
+      <p class="note">PDF pages apne aap count hote hain. Galat lage to badal dein.</p>
+      <div class="total">
+        <small style="color:var(--cyan)">Total amount</small>
+        <div class="amt" id="total">₹3</div>
+        <small id="breakdown" style="color:var(--cyan)"></small>
+      </div>
+      <button class="btn" id="submitBtn" disabled style="width:100%;margin-top:16px">Submit Print Order</button>
+      <div id="confirm" class="card ok hide" style="margin:16px 0 0"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ADMIN (#admin) ================= -->
+<section id="admin" class="hide">
+  <div id="login" class="card hide" style="max-width:380px;margin:40px auto">
+    <h2>Admin login</h2>
+    <label for="email">Email</label><input id="email" type="email">
+    <label for="password">Password</label><input id="password" type="password">
+    <button class="btn navy" id="loginBtn" style="width:100%;margin-top:16px">Login</button>
+  </div>
+
+  <div id="dash" class="hide">
+    <div class="stats">
+      <div class="stat"><span>Total orders</span><b id="sTotal">0</b></div>
+      <div class="stat"><span>Pending</span><b id="sPend">0</b></div>
+      <div class="stat"><span>Completed</span><b id="sDone">0</b></div>
+      <div class="stat"><span>Printing pages</span><b id="sPages">0</b></div>
+      <div class="stat"><span>Total revenue</span><b id="sRev">₹0</b></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h2 style="margin:0">Live orders</h2>
+        <button class="btn sm" id="logoutBtn" style="background:#fff;border:1px solid var(--line)">Logout</button>
+      </div>
+      <div class="filters">
+        <input id="q" type="text" placeholder="Search by Order ID or file name">
+        <select id="ft"><option value="all">All types</option><option value="bw">Black &amp; White</option><option value="colour">Colour</option></select>
+        <input id="fd" type="date">
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th>Order ID</th><th>Customer</th><th>File</th><th>Format</th><th>Size</th><th>Pages</th>
+            <th>Type</th><th>Copies</th><th>₹/page</th><th>Total</th><th>Date & time</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<div id="toast" class="toast hide"></div>
+
+<script>
+// ===== CONFIG: apni Supabase Project URL aur anon key yahan daalo =====
+const CFG={url:"https://YOUR-PROJECT.supabase.co",key:"YOUR_ANON_KEY"};
+const sb=supabase.createClient(CFG.url,CFG.key);
+
+const PRICE={bw:3,colour:5};
+const ALLOWED=["pdf","jpg","jpeg","png","doc","docx"];
+const MAX=20*1048576;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtSize=b=>b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(2)+" MB";
+const rupee=n=>"₹"+Number(n).toLocaleString("en-IN");
+const extOf=n=>n.split(".").pop().toLowerCase();
+
+let pending=null, orders=[], armed=null, adminStarted=false, previewURL=null;
+
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.remove("hide");clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.add("hide"),3500)}
+
+// ===== ROUTING: #shop = customer, #admin = admin =====
+function route(){
+  const admin=location.hash==="#admin";
+  $("customer").classList.toggle("hide",admin);
+  $("admin").classList.toggle("hide",!admin);
+  if(admin) initAdmin();
+}
+addEventListener("hashchange",route);
+
+// ===== CUSTOMER =====
+const drop=$("drop"), fileIn=$("fileIn");
+drop.onclick=()=>fileIn.click();
+fileIn.onchange=e=>handleFile(e.target.files[0]);
+drop.ondragover=e=>{e.preventDefault()};
+drop.ondrop=e=>{e.preventDefault();handleFile(e.dataTransfer.files[0])};
+$("removeBtn").onclick=()=>{pending=null;fileIn.value="";showFile()};
+
+function readWithProgress(file){return new Promise((res,rej)=>{
+  const r=new FileReader();
+  r.onprogress=e=>{if(e.lengthComputable)$("bar").style.width=(e.loaded/e.total*100)+"%"};
+  r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsArrayBuffer(file);
+})}
+
+async function handleFile(file){
+  if(!file) return;
+  const ext=extOf(file.name);
+  if(!ALLOWED.includes(ext)) return toast("Sirf PDF, JPG, PNG, DOC, DOCX allowed hain");
+  if(file.size>MAX) return toast("File 20 MB se badi hai");
+  $("progWrap").classList.remove("hide");$("bar").style.width="0%";$("submitBtn").disabled=true;
+  try{
+    const buf=await readWithProgress(file);
+    let pages=1;
+    if(ext==="pdf"){
+      const m=new TextDecoder("latin1").decode(new Uint8Array(buf)).match(/\/Type\s*\/Page[^s]/g);
+      pages=m?m.length:1;
+    }
+    pending={file,ext,pages};
+    $("pages").value=pages;
+  }catch(e){toast("File padhne mein problem aayi");pending=null}
+  $("progWrap").classList.add("hide");
+  showFile();updateTotal();
+}
+
+function showFile(){
+  if(!pending){$("fileBox").classList.add("hide");$("submitBtn").disabled=true;$("preview").innerHTML="";return}
+  $("fileBox").classList.remove("hide");
+  $("fName").textContent="📄 "+pending.file.name;
+  $("fSize").textContent=fmtSize(pending.file.size);
+  $("fExt").textContent=pending.ext.toUpperCase();
+  if(previewURL) URL.revokeObjectURL(previewURL);
+  previewURL=URL.createObjectURL(pending.file);
+  if(pending.ext==="pdf") $("preview").innerHTML=`<iframe src="${previewURL}"></iframe>`;
+  else if(["jpg","jpeg","png"].includes(pending.ext)) $("preview").innerHTML=`<img src="${previewURL}" alt="">`;
+  else $("preview").innerHTML=`<p class="note" style="padding:14px">Word file selected (preview nahi hota).</p>`;
+  $("submitBtn").disabled=false;
+}
+
+const currentType=()=>document.querySelector('input[name=ptype]:checked').value;
+function getQty(){return{
+  pages:Math.max(1,Math.min(9999,parseInt($("pages").value)||1)),
+  copies:Math.max(1,Math.min(999,parseInt($("copies").value)||1))}}
+function updateTotal(){
+  const t=currentType(),{pages,copies}=getQty();
+  $("total").textContent=rupee(pages*copies*PRICE[t]);
+  $("breakdown").textContent=`${pages} pages × ${copies} copies × ₹${PRICE[t]}`;
+}
+["copies","pages"].forEach(id=>$(id).addEventListener("input",updateTotal));
+document.querySelectorAll('input[name=ptype]').forEach(r=>r.addEventListener("change",updateTotal));
+
+$("submitBtn").onclick=async()=>{
+  if(!pending) return;
+  const type=currentType(),{pages,copies}=getQty();
+  const id="PP"+Date.now().toString(36).toUpperCase().slice(-6);
+  const path=`${id}/${pending.file.name.replace(/[^\w.\-]/g,"_")}`;
+  const fail=msg=>{$("submitBtn").disabled=false;$("progText").textContent="";toast(msg)};
+  $("submitBtn").disabled=true;
+  $("progWrap").classList.remove("hide");$("bar").style.width="60%";$("progText").textContent="Order bheja ja raha hai…";
+
+  const up=await sb.storage.from("uploads").upload(path,pending.file);
+  if(up.error) return fail("Upload failed: "+up.error.message);
+
+  const ins=await sb.from("orders").insert({
+    id,customer_name:$("cname").value.trim()||"Walk-in customer",
+    file_name:pending.file.name,file_path:path,ext:pending.ext,size:pending.file.size,
+    pages,print_type:type,copies,price_per_page:PRICE[type],total:pages*copies*PRICE[type],status:"Pending"
+  });
+  if(ins.error) return fail("Order failed: "+ins.error.message);
+
+  $("progWrap").classList.add("hide");
+  const c=$("confirm");c.classList.remove("hide");
+  c.innerHTML=`<b>Order placed successfully!</b><br>Order ID: <b>${id}</b><br>Amount counter par: <b>${rupee(pages*copies*PRICE[type])}</b><br><small>Ye Order ID counter par batayein.</small>`;
+  pending=null;fileIn.value="";showFile();
+  $("cname").value="";$("copies").value=1;$("pages").value=1;updateTotal();
+};
+
+// ===== ADMIN =====
+async function initAdmin(){
+  const {data}=await sb.auth.getSession();
+  if(data.session) startAdmin();
+  else{$("login").classList.remove("hide");$("dash").classList.add("hide")}
+}
+$("loginBtn").onclick=async()=>{
+  const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+  if(error) return toast("Login failed: "+error.message);
+  $("password").value="";startAdmin();
+};
+$("logoutBtn").onclick=async()=>{await sb.auth.signOut();location.reload()};
+
+async function startAdmin(){
+  $("login").classList.add("hide");$("dash").classList.remove("hide");
+  await loadOrders();
+  if(adminStarted) return;
+  adminStarted=true;
+  // Live: naya order aate hi admin ke screen par dikhega
+  sb.channel("orders-live").on("postgres_changes",{event:"*",schema:"public",table:"orders"},p=>{
+    if(p.eventType==="INSERT"){
+      toast("🔔 Naya order: "+p.new.id+" · "+p.new.file_name);
+      loadOrders(p.new.id);
+    } else loadOrders();
+  }).subscribe();
+}
+
+async function loadOrders(highlightId){
+  const {data,error}=await sb.from("orders").select("*").order("created_at",{ascending:false});
+  if(error) return toast(error.message);
+  orders=data;renderAdmin(highlightId);
+}
+
+function renderAdmin(highlightId){
+  const q=$("q").value.trim().toLowerCase(),t=$("ft").value,d=$("fd").value;
+  const list=orders.filter(o=>(!q||o.id.toLowerCase().includes(q)||o.file_name.toLowerCase().includes(q))
+    &&(t==="all"||o.print_type===t)&&(!d||o.created_at.slice(0,10)===d));
+  $("sTotal").textContent=orders.length;
+  $("sPend").textContent=orders.filter(o=>o.status==="Pending").length;
+  $("sDone").textContent=orders.filter(o=>o.status==="Completed").length;
+  $("sPages").textContent=orders.reduce((a,o)=>a+o.pages*o.copies,0);
+  $("sRev").textContent=rupee(orders.reduce((a,o)=>a+o.total,0));
+  if(!list.length){$("rows").innerHTML=`<tr><td colspan="13"><div class="empty">Abhi koi order nahi hai. Customer order karega to yahan turant dikhega.</div></td></tr>`;return}
+  $("rows").innerHTML=list.map(o=>`<tr class="${o.id===highlightId?"new":""}">
+    <td><b>${esc(o.id)}</b></td>
+    <td>${esc(o.customer_name)}</td>
+    <td title="${esc(o.file_name)}">${esc(o.file_name.length>24?o.file_name.slice(0,22)+"…":o.file_name)}</td>
+    <td>${esc(o.ext.toUpperCase())}</td>
+    <td>${fmtSize(o.size)}</td>
+    <td>${o.pages}</td>
+    <td><span class="badge ${o.print_type==="bw"?"b-bw":"b-col"}">${o.print_type==="bw"?"B&amp;W":"Colour"}</span></td>
+    <td>${o.copies}</td>
+    <td>₹${o.price_per_page}</td>
+    <td><b>${rupee(o.total)}</b></td>
+    <td>${new Date(o.created_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})}</td>
+    <td><select data-status="${esc(o.id)}">
+      ${["Pending","Processing","Completed"].map(s=>`<option ${s===o.status?"selected":""}>${s}</option>`).join("")}
+    </select></td>
+    <td style="display:flex;gap:6px">
+      <button class="btn sm navy" data-act="dl" data-id="${esc(o.id)}">Download</button>
+      <button class="btn sm" data-act="pr" data-id="${esc(o.id)}">Print</button>
+      <button class="btn sm danger" data-act="del" data-id="${esc(o.id)}">${armed===o.id?"Confirm?":"Delete"}</button>
+    </td></tr>`).join("");
+}
+["q","ft","fd"].forEach(id=>$(id).addEventListener("input",()=>renderAdmin()));
+
+async function fetchBlob(o){
+  const {data,error}=await sb.storage.from("uploads").download(o.file_path);
+  if(error){toast("File nahi mili: "+error.message);return null}
+  return data;
+}
+
+async function download(id){
+  const o=orders.find(x=>x.id===id);
+  const blob=await fetchBlob(o); if(!blob) return;
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");a.href=url;a.download=o.file_name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+
+async function printOrder(id){
+  const o=orders.find(x=>x.id===id);
+  if(!["pdf","jpg","jpeg","png"].includes(o.ext)) return toast("Word file browser se print nahi hoti. Download karke Word se print karein.");
+  const blob=await fetchBlob(o); if(!blob) return;
+  const url=URL.createObjectURL(blob);
+  const f=document.createElement("iframe");
+  f.style.cssText="position:fixed;width:0;height:0;border:0;visibility:hidden";
+  f.src=url;document.body.appendChild(f);
+  f.onload=()=>{
+    try{f.contentWindow.focus();f.contentWindow.print()}
+    catch(e){window.open(url,"_blank")}
+    setTimeout(()=>{f.remove();URL.revokeObjectURL(url)},60000);
+  };
+}
+
+$("rows").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]");if(!b) return;
+  const id=b.dataset.id,act=b.dataset.act;
+  if(act==="dl") return download(id);
+  if(act==="pr") return printOrder(id);
+  if(act==="del"){
+    if(armed!==id){
+      armed=id;renderAdmin();
+      setTimeout(()=>{if(armed===id){armed=null;renderAdmin()}},4000);
+      return;
+    }
+    const o=orders.find(x=>x.id===id);
+    await sb.storage.from("uploads").remove([o.file_path]);
+    const {error}=await sb.from("orders").delete().eq("id",id);
+    armed=null;
+    if(error) return toast(error.message);
+    toast("Order deleted");loadOrders();
+  }
+});
+$("rows").addEventListener("change",async e=>{
+  if(!e.target.dataset.status) return;
+  const {error}=await sb.from("orders").update({status:e.target.value}).eq("id",e.target.dataset.status);
+  if(error) return toast(error.message);
+  toast("Status updated");loadOrders();
+});
+
+updateTotal();
+route();
+</script>
+</body>
+</html>
